@@ -2,14 +2,13 @@
     box-sizing: border-box;
 }
 
+html,
 body {
     margin: 0;
     padding: 0;
+    height: 100%;
+    overflow: hidden;
     background-color: rgb(226 219 255);
-    height: 100lvh;
-    display: grid;
-    justify-content: center;
-    align-content: center;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
@@ -23,6 +22,7 @@ body > * {
 }
 
 #canvas {
-    max-width: 100lvw;
-    max-height: 100lvh;
+    display: block;
+    width: 100lvw;
+    height: 100lvh;
 }

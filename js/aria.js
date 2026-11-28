@@ -250,6 +250,12 @@ class Background {
         this.position = { x: 0, y: 0 };
     }
 
+    tile() {
+        const s = c.height / 1080;
+        const frame = this.frames[0];
+        return { w: frame.naturalWidth * s, h: frame.naturalHeight * s };
+    }
+
     draw(ctx) {
         ctx.save();
         ctx.fillStyle = THEME.bg;
@@ -258,22 +264,23 @@ class Background {
         ctx.globalCompositeOperation = "screen";
 
         const frame = this.frames[Math.floor(this.elapsedTime) % 2];
+        const { w, h } = this.tile();
 
-        for (let i = 0; i < 4; i++) {
-            const x = Math.floor(i / 2), y = i % 2;
-            ctx.drawImage(frame,
-                this.position.x - (c.width * x),
-                this.position.y - (c.height * y),
-                c.width, c.height);
-        }
+        for (let x = this.position.x - w; x < c.width; x += w)
+            for (let y = this.position.y - h; y < c.height; y += h)
+                ctx.drawImage(frame, x, y, w, h);
 
         ctx.restore();
     }
 
     update(dt) {
         this.elapsedTime += dt * 2;
-        this.position.x = (this.position.x + c.width * 0.05 * dt) % c.width;
-        this.position.y = (this.position.y + c.height * 0.05 * dt) % c.height;
+
+        const { w, h } = this.tile();
+        const speed = c.height * 0.05 * dt;
+
+        this.position.x = (this.position.x + speed) % w;
+        this.position.y = (this.position.y + speed) % h;
     }
 }
 
@@ -287,7 +294,8 @@ class MouseDisplay {
     setState(state) { this.state = state; }
 
     draw(ctx) {
-        const size = Math.floor(c.width * 0.1);
+        // off height, not width: on an ultrawide this would otherwise be enormous
+        const size = Math.floor(c.height * 0.178);
         ctx.drawImage(this.frames[this.state], 0, c.height - size, size, size);
     }
 }
@@ -315,7 +323,7 @@ class FloatingText {
     update(dt) {
         this.lifetime = Math.min(this.lifetime + dt * 100, this.maxLife);
         this.alpha = clamp(1 - (this.lifetime / this.maxLife), 0, 1);
-        this.y = this.originY - (120 * (1 - Easing.easeInExpo(this.alpha)));
+        this.y = this.originY - (c.height * 0.111 * (1 - Easing.easeInExpo(this.alpha)));
     }
 }
 
@@ -330,7 +338,7 @@ let chargeTimeout;
 // ---------------------------------------------------------------- boot terminal
 const BOOT_CPS = 260;           // characters typed per second
 const BOOT_LINE_PAUSE = 0.06;   
-const BOOT_ROWS = 26;
+const BOOT_COLS = 54;           // widest line the terminal must fit, in characters
 
 const boot = {
     lines: [],      // commits {text, cls}
@@ -368,22 +376,24 @@ const boot = {
     },
 
     draw() {
-        const unit = c.height / 48;
-        const x = unit * 3;
-        let y = unit * 4;
+        const unit = Math.min(c.height / 44, c.width / (BOOT_COLS * 0.62));
+        const lineH = unit * 1.32;
+        const x = unit * 1.6;
+        const rows = Math.max(4, Math.floor((c.height - unit * 2.4) / lineH) - 1);
+        let y = unit * 2.4;
 
         ctx.fillStyle = THEME.boot.back;
         ctx.fillRect(0, 0, c.width, c.height);
 
         ctx.save();
         ctx.globalAlpha = 0.92 + Math.random() * 0.08;  
-        ctx.font = (unit * 1.1) + "px ui-monospace, Consolas, monospace";
+        ctx.font = unit + "px ui-monospace, Consolas, monospace";
         ctx.textAlign = "left";
 
-        for (const line of this.lines.slice(-BOOT_ROWS)) {
+        for (const line of this.lines.slice(-rows)) {
             ctx.fillStyle = THEME.boot[line.cls];
             ctx.fillText(line.text, x, y);
-            y += unit * 1.45;
+            y += lineH;
         }
 
         let caret = x;
@@ -396,7 +406,7 @@ const boot = {
 
         if (!this.finished && Math.floor(this.t * 3) % 2 === 0) {
             ctx.fillStyle = THEME.boot.ok;
-            ctx.fillRect(caret, y - unit * 0.85, unit * 0.55, unit);
+            ctx.fillRect(caret, y - unit * 0.78, unit * 0.5, unit * 0.92);
         }
         ctx.restore();
 
@@ -416,11 +426,17 @@ const boot = {
     }
 };
 
+function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = Math.max(1, Math.round(window.innerWidth * dpr));
+    c.height = Math.max(1, Math.round(window.innerHeight * dpr));
+}
+
 window.addEventListener("load", () => {
     c = document.querySelector("#canvas");
-    c.width = 1920;
-    c.height = 1080;
     ctx = c.getContext("2d");
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
 
     lastUpdate = performance.now();
 
@@ -470,7 +486,7 @@ function bootLoop() {
 }
 
 function draw() {
-    const fontSize = c.width * 0.02;
+    const fontSize = c.height * 0.036;
 
     background.draw(ctx);
     mouseDisplay.draw(ctx);
@@ -533,7 +549,7 @@ function onPress(point) {
     floatingTexts.push(new FloatingText(x, y));
 
     for (let i = 0; i < PARTICLES_PER_CLICK; i++) {
-        const size = clamp(Math.random() * (c.width * 0.03), c.width * 0.01, c.width * 0.03);
+        const size = clamp(Math.random() * (c.height * 0.053), c.height * 0.018, c.height * 0.053);
         particles[particleIndex++ % PARTICLE_POOL].spawn(x, y, size);
     }
 
