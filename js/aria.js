@@ -16,7 +16,8 @@ const ASSETS = {
 };
 
 const THEME = {
-    bg: "rgb(142 120 235)",
+    bg: "rgb(126 214 190)",
+    bgPattern: 0.4,         
     loader: "rgb(226 219 255)",
     text: "#000"
 };
@@ -131,8 +132,6 @@ class Aria {
         this.audio.play().catch(() => { }); 
     }
 
-    // The portraits are tall and the two forms are not the same aspect. Fit by height
-    // so a form swap never resizes her, and stand her on the floor of the canvas.
     rect(img) {
         const h = c.height * 0.94;
         const w = h * ((img.naturalWidth || 1) / (img.naturalHeight || 1));
@@ -257,7 +256,8 @@ class Background {
         ctx.save();
         ctx.fillStyle = THEME.bg;
         ctx.fillRect(0, 0, c.width, c.height);
-        ctx.globalAlpha = 0.6;
+        ctx.globalAlpha = THEME.bgPattern;
+        ctx.globalCompositeOperation = "screen";
 
         const frame = this.frames[Math.floor(this.elapsedTime) % 2];
 
