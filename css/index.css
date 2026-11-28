@@ -1,0 +1,28 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    background-color: rgb(226 219 255);
+    height: 100lvh;
+    display: grid;
+    justify-content: center;
+    align-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+body > * {
+    pointer-events: none;
+    touch-action: none;
+}
+
+#canvas {
+    max-width: 100lvw;
+    max-height: 100lvh;
+}
