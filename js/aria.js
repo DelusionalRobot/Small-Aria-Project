@@ -18,8 +18,20 @@ const ASSETS = {
 const THEME = {
     bg: "rgb(126 214 190)",
     bgPattern: 0.4,         
-    loader: "rgb(226 219 255)",
-    text: "#000"
+    text: "#000",
+    boot: {
+        back: "#0b0a10",
+        dim: "#5f8f86",
+        ok: "#8fe6cb",
+        hi: "#ff8fb8",
+        warn: "#ff6b6b"
+    }
+};
+
+const CREDITS = {
+    author: "DelusionalRobot",
+    repo: "github.com/DelusionalRobot/Small-Aria-Project",
+    rights: "Aria (c) HoYoverse - fan project"
 };
 
 const PARTICLES_PER_CLICK = 3;
@@ -34,8 +46,7 @@ const Easing = {
     easeInExpo: x => x === 0 ? 0 : Math.pow(2, 10 * x - 10),
     easeInOutExpo: x => x === 0 ? 0 : x === 1 ? 1
         : x < 0.5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2,
-    easeInQuint: x => x * x * x * x * x,
-    easeOutBack: x => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2)
+    easeInQuint: x => x * x * x * x * x
 };
 
 let c, ctx, deltatime = 0, lastUpdate = 0;
@@ -49,37 +60,24 @@ function updateDeltatime() {
 // ---------------------------------------------------------------- loading
 const IMG = {}, SND = {};
 
-function loadAssets(onProgress) {
-    const images = Object.entries(ASSETS.images);
-    const audios = Object.entries(ASSETS.audio);
-    let done = 0;
-    const total = images.length + audios.length;
-
-    const settle = (store, key, el, resolve) => {
+function loadAssets(onAsset) {
+    const settle = (store, key, src, el, ok, t0, resolve) => {
         store[key] = el;
-        onProgress(++done / total);
+        if (!ok) console.warn("missing: " + src);
+        onAsset(src, ok, performance.now() - t0);
         resolve();
     };
 
+    const one = (store, key, src, el, event) => new Promise(resolve => {
+        const t0 = performance.now();
+        el.addEventListener(event, () => settle(store, key, src, el, true, t0, resolve), { once: true });
+        el.addEventListener("error", () => settle(store, key, src, el, false, t0, resolve), { once: true });
+        el.src = src;
+    });
+
     return Promise.all([
-        ...images.map(([key, src]) => new Promise(resolve => {
-            const img = new Image();
-            img.addEventListener("load", () => settle(IMG, key, img, resolve), { once: true });
-            img.addEventListener("error", () => {
-                console.warn("[Image] missing: " + src);
-                settle(IMG, key, img, resolve);
-            }, { once: true });
-            img.src = src;
-        })),
-        ...audios.map(([key, src]) => new Promise(resolve => {
-            const aud = new Audio();
-            aud.addEventListener("canplaythrough", () => settle(SND, key, aud, resolve), { once: true });
-            aud.addEventListener("error", () => {
-                console.warn("[Audio] missing: " + src);
-                settle(SND, key, aud, resolve);
-            }, { once: true });
-            aud.src = src;
-        }))
+        ...Object.entries(ASSETS.images).map(([k, src]) => one(IMG, k, src, new Image(), "load")),
+        ...Object.entries(ASSETS.audio).map(([k, src]) => one(SND, k, src, new Audio(), "canplaythrough"))
     ]);
 }
 
@@ -329,36 +327,146 @@ let particles = [];
 let particleIndex = 0;
 let chargeTimeout;
 
-window.addEventListener("load", async () => {
+// ---------------------------------------------------------------- boot terminal
+const BOOT_CPS = 260;           // characters typed per second
+const BOOT_LINE_PAUSE = 0.06;   
+const BOOT_ROWS = 26;
+
+const boot = {
+    lines: [],      // commits {text, cls}
+    queue: [],      // waiting to be typed
+    typing: null,   // {text, cls, n}
+    pause: 0,
+    loaded: false,  
+    finished: false,
+    skip: false,
+    flash: 0,
+    t: 0,
+
+    push(text, cls = "dim") { this.queue.push({ text, cls }); },
+
+    update(dt) {
+        this.t += dt;
+
+        if (this.pause > 0) { this.pause -= dt; return; }
+
+        if (!this.typing) {
+            if (!this.queue.length) {
+                if (this.loaded) this.finished = true;
+                return;
+            }
+            this.typing = { ...this.queue.shift(), n: 0 };
+        }
+
+        this.typing.n += BOOT_CPS * dt * (this.skip ? 24 : 1);
+
+        if (this.typing.n >= this.typing.text.length) {
+            this.lines.push(this.typing);
+            this.typing = null;
+            this.pause = this.skip ? 0 : BOOT_LINE_PAUSE;
+        }
+    },
+
+    draw() {
+        const unit = c.height / 48;
+        const x = unit * 3;
+        let y = unit * 4;
+
+        ctx.fillStyle = THEME.boot.back;
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        ctx.save();
+        ctx.globalAlpha = 0.92 + Math.random() * 0.08;  
+        ctx.font = (unit * 1.1) + "px ui-monospace, Consolas, monospace";
+        ctx.textAlign = "left";
+
+        for (const line of this.lines.slice(-BOOT_ROWS)) {
+            ctx.fillStyle = THEME.boot[line.cls];
+            ctx.fillText(line.text, x, y);
+            y += unit * 1.45;
+        }
+
+        let caret = x;
+        if (this.typing) {
+            const shown = this.typing.text.slice(0, Math.floor(this.typing.n));
+            ctx.fillStyle = THEME.boot[this.typing.cls];
+            ctx.fillText(shown, x, y);
+            caret = x + ctx.measureText(shown).width + unit * 0.25;
+        }
+
+        if (!this.finished && Math.floor(this.t * 3) % 2 === 0) {
+            ctx.fillStyle = THEME.boot.ok;
+            ctx.fillRect(caret, y - unit * 0.85, unit * 0.55, unit);
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        for (let sy = 0; sy < c.height; sy += 4) ctx.fillRect(0, sy, c.width, 2);
+        ctx.restore();
+    },
+
+    drawFlash() {
+        if (this.flash <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = this.flash;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.restore();
+    }
+};
+
+window.addEventListener("load", () => {
     c = document.querySelector("#canvas");
     c.width = 1920;
     c.height = 1080;
     ctx = c.getContext("2d");
 
-    drawLoader(0);
-    await loadAssets(drawLoader);
+    lastUpdate = performance.now();
+
+    boot.push("A-H0L0 TYPE INTELLIGENT TACTICAL CONSTRUCT", "hi");
+    boot.push("firmware 2.6 / cold boot", "dim");
+    boot.push("");
+    boot.push("> whoami", "ok");
+    boot.push("built by " + CREDITS.author, "hi");
+    boot.push(CREDITS.repo);
+    boot.push(CREDITS.rights);
+    boot.push("");
+    boot.push("> mount ./assets", "ok");
+
+    loadAssets((src, ok, ms) => {
+        const name = src.split("/").pop();
+        boot.push("  " + (ok ? "[ OK ]" : "[FAIL]") + " " + name.padEnd(18, ".") + " " + ms.toFixed(0) + "ms",
+            ok ? "dim" : "warn");
+    }).then(() => {
+        boot.push("");
+        boot.push("> start projection", "ok");
+        boot.push("PROJECTION ONLINE", "hi");
+        boot.loaded = true;
+    });
+
+    const skip = () => { boot.skip = true; };
+    window.addEventListener("keydown", skip, { once: true });
+    window.addEventListener("pointerdown", skip, { once: true });
+
+    requestAnimationFrame(bootLoop);
+});
+
+function bootLoop() {
+    updateDeltatime();
+    boot.update(deltatime);
+    boot.draw();
+
+    if (!boot.finished) return requestAnimationFrame(bootLoop);
 
     aria = new Aria();
     background = new Background();
     mouseDisplay = new MouseDisplay();
     particles = Array.from({ length: PARTICLE_POOL }, () => new Particle());
 
+    boot.flash = 1;
     handleEvents();
-    lastUpdate = performance.now();
     requestAnimationFrame(update);
-});
-
-function drawLoader(progress) {
-    ctx.fillStyle = THEME.loader;
-    ctx.fillRect(0, 0, c.width, c.height);
-
-    const w = c.width * 0.4, h = 24, x = (c.width - w) / 2, y = c.height / 2;
-
-    ctx.fillStyle = THEME.bg;
-    ctx.fillRect(x, y, w * clamp(Easing.easeOutBack(progress), 0, 1), h);
-    ctx.strokeStyle = THEME.bg;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(x, y, w, h);
 }
 
 function draw() {
@@ -376,6 +484,8 @@ function draw() {
 
     for (const p of particles) p.draw(ctx);
     for (const t of floatingTexts) t.draw(ctx, fontSize);
+
+    boot.drawFlash();
 }
 
 function update() {
@@ -390,6 +500,7 @@ function update() {
     for (const t of floatingTexts) t.update(dt);
 
     floatingTexts = floatingTexts.filter(t => !t.dead);
+    boot.flash = Math.max(0, boot.flash - dt * 1.6);
 
     requestAnimationFrame(update);
 }
